@@ -1,0 +1,62 @@
+name: Mirror egy-cast.pages.dev
+
+# Copies the live Egy-Cast site from Cloudflare Pages to GitHub Pages so it also
+# opens on networks where Cloudflare is blocked. The live site stays the source
+# of truth: nothing here is edited by hand.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: mirror-pages
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Copy the live site
+        env:
+          SRC: https://egy-cast.pages.dev
+          BASE_PATH: /egy-cast-mirror
+          OUT: _site
+        run: python3 .github/scripts/mirror.py
+
+      - name: Daily heartbeat so the schedule is not disabled for inactivity
+        continue-on-error: true
+        run: |
+          d=$(date -u +%F)
+          mkdir -p .sync
+          if [ ! -f .sync/heartbeat.txt ] || [ "$(cat .sync/heartbeat.txt)" != "$d" ]; then
+            echo "$d" > .sync/heartbeat.txt
+            git config user.name "egy-cast-mirror"
+            git config user.email "actions@users.noreply.github.com"
+            git add .sync/heartbeat.txt
+            git commit -m "heartbeat $d"
+            git push origin HEAD:main
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
