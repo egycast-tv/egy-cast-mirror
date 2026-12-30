@@ -8,6 +8,7 @@
 """
 import json
 import os
+import posixpath
 import re
 import sys
 import time
@@ -26,7 +27,8 @@ UA = "egy-cast-mirror/1.0 (+https://github.com/abdeltwab77/egy-cast-mirror)"
 SEEDS = [
     "/", "/tv", "/apk", "/preview/", "/contact", "/privacy",
     "/manifest.webmanifest", "/robots.txt",
-    "/channels.json", "/appdata/channels.json", "/app-servers.json",
+    "/channels.json", "/appdata/index.json", "/appdata/channels.json",
+    "/app-servers.json",
     "/logo-index.json", "/aliases.json", "/hls.min.js", "/js/relay-config.js",
     "/preview/streams.json", "/preview/bake.js", "/preview/i18n-ui.js",
     "/preview/data-iptv.js", "/hero.webp",
@@ -100,6 +102,26 @@ def discover(text):
     return found
 
 
+def json_paths(obj, base_dir):
+    """Paths referenced inside a JSON file (relative ones resolved against its folder)."""
+    out = set()
+
+    def walk(o):
+        if isinstance(o, dict):
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+        elif isinstance(o, str):
+            v = o.strip()
+            if len(v) < 200 and re.fullmatch(r"[A-Za-z0-9._/-]+\.json", v):
+                out.add(v if v.startswith("/") else posixpath.normpath(posixpath.join(base_dir, v)))
+
+    walk(obj)
+    return out
+
+
 def target_path(p):
     """Where a site path is stored in the mirror tree."""
     if p == "/":
@@ -152,8 +174,15 @@ def main():
                 except UnicodeDecodeError:
                     continue
                 bodies[p] = text
-                for cand in discover(text):
-                    if cand not in queued:
+                found = discover(text)
+                if rel.endswith(".json"):
+                    try:
+                        found |= json_paths(json.loads(text), posixpath.dirname(p) or "/")
+                    except Exception:
+                        pass
+                for cand in found:
+                    cand = norm(cand)
+                    if cand and cand not in queued:
                         queued.add(cand)
                         queue.append(cand)
 
