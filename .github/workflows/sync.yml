@@ -44,9 +44,11 @@ jobs:
           d=$(date -u +%F)
           mkdir -p .sync
           if [ ! -f .sync/heartbeat.txt ] || [ "$(cat .sync/heartbeat.txt)" != "$d" ]; then
-            echo "$d" > .sync/heartbeat.txt
             git config user.name "egy-cast-mirror"
             git config user.email "actions@users.noreply.github.com"
+            git fetch origin main
+            git rebase origin/main || git rebase --abort
+            echo "$d" > .sync/heartbeat.txt
             git add .sync/heartbeat.txt
             git commit -m "heartbeat $d"
             git push origin HEAD:main
