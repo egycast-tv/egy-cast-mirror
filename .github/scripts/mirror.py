@@ -175,10 +175,8 @@ def main():
             if src_path == "/":
                 continue
             new = new.replace(ORIGIN + src_path, dst)
-            new = new.replace('"%s"' % src_path, '"%s"' % dst)
-            new = new.replace("'%s'" % src_path, "'%s'" % dst)
-            new = new.replace("(%s)" % src_path, "(%s)" % dst)
-            new = new.replace("=%s\"" % src_path, "=%s\"" % dst)
+            rx = re.compile(r'(["\'(=])' + re.escape(src_path) + r'(?=[?"\')\s])')
+            new = rx.sub(lambda m: m.group(1) + dst, new)
         new = new.replace('href="/"', 'href="%s/"' % BASE)
         new = new.replace("href='/'", "href='%s/'" % BASE)
         if new != text:
@@ -194,6 +192,16 @@ def main():
         if hits:
             leftover.append([p, len(hits), hits[:3]])
 
+    stray_rx = re.compile(
+        r'["\'(=]/(?:js|preview|appdata|logos|apk)/[^\s"\')]*'
+        r'|["\'(=]/(?:channels|aliases|logo-index|app-servers)\.json[^\s"\')]*'
+        r'|["\'(=]/(?:hls\.min\.js|manifest\.webmanifest|hero\.webp|apple-touch-180\.png|inactive\.m3u|all[^"\')]*\.m3u)')
+    strays = []
+    for p, text in bodies.items():
+        hits = stray_rx.findall(text)
+        if hits:
+            strays.append([p, len(hits), hits[:3]])
+
     with open(os.path.join(OUT, ".nojekyll"), "w") as f:
         f.write("")
 
@@ -208,6 +216,7 @@ def main():
         "error_count": len(errors),
         "errors": errors[:30],
         "leftover_pages_dev_refs": leftover[:10],
+        "stray_root_paths": strays[:10],
         "base_path": BASE,
         "source": SRC,
     }, indent=2))
