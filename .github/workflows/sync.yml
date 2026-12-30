@@ -60,5 +60,18 @@ jobs:
         with:
           path: _site
 
+      - name: Wait for the Pages artifact to be visible before deploying
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 30); do
+            n=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+              | python3 -c "import json,sys; d=json.load(sys.stdin); print(sum(1 for a in d.get('artifacts', []) if a['name']=='github-pages'))")
+            if [ "$n" -ge 1 ]; then echo "artifact visible after $i check(s)"; exit 0; fi
+            sleep 2
+          done
+          echo "github-pages artifact never appeared"; exit 1
+
       - id: deploy
         uses: actions/deploy-pages@v4
